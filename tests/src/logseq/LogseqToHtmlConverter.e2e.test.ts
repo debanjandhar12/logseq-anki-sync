@@ -544,6 +544,26 @@ describe("E2E cases for DB mode", () => {
         await new Promise((resolve) => setTimeout(resolve, 100));
     });
 
+    describe("Regression Cases", () => {
+        test.skipIf(!globalThis.isLogseqAvailable || !globalThis.isLogseqCurrentIsDBGraph)(
+            "Renders an explicit DB heading from Logseq's stored property (#362)",
+            async () => {
+                const block = await logseq.Editor.appendBlockInPage(page.uuid, "### **Heading**");
+                const freshBlock = await LogseqPropertiesHelper.getBlock(block.uuid);
+                expect(freshBlock.properties[":logseq.property/heading"]).toBe(3);
+                expect(freshBlock.content).not.toContain("###");
+
+                const {html} = await LogseqToHtmlConverter.convertToHTMLFile(
+                    freshBlock.content,
+                    freshBlock.format
+                );
+                const $ = cheerio.load(html);
+                expect($("h3 b").text()).toBe("Heading");
+                expect(html).not.toContain("logseq.property/heading");
+            }
+        );
+    });
+
     test.skipIf(!globalThis.isLogseqAvailable || !globalThis.isLogseqCurrentIsDBGraph)(
         "extra with an inner Markdown list retains every section and nested item",
         async () => {

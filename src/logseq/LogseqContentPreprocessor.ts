@@ -76,6 +76,10 @@ import {WindowParentBridge} from "./WindowParentBridge";
  *    - Converts to: {{embed ((block-uuid))}} or {{embed [[page-id]]}}
  *    - Example: link:12345 → {{embed ((65f3a2b1-...))}} or {{embed [[12345]]}}
  *    - Rationale: DB mode uses link property for embeds, need standard syntax
+ *
+ * 9. EXPLICIT HEADINGS (DB MODE):
+ *    - Restores the Markdown prefix from the built-in heading property
+ *    - Example: :logseq.property/heading:: 3 + Title → ### Title
  */
 
 export interface PreprocessResult {
@@ -131,7 +135,8 @@ export class LogseqContentPreprocessor {
         // Step 6: Apply backward compatibility transformations (DB mode)
         resultContent = await LogseqContentPreprocessor.applyBackwardCompatibility(
             resultContent,
-            properties
+            properties,
+            format
         );
 
         return {content: resultContent, properties, rawPropertiesStr};
@@ -340,29 +345,61 @@ export class LogseqContentPreprocessor {
         return content;
     }
 
+    private static restoreDbHeading(
+        content: string,
+        properties: Record<string, any>,
+        normalizedTags: string[]
+    ): string {
+        const level = properties[":logseq.property/heading"];
+        if (!/^[1-6]$/.test(level)) return content;
+
+        const displayType = properties[":logseq.property.node/display-type"];
+        const usesSpecialDisplay = ["code", "math", "quote"].some(
+            (type) => displayType === type || normalizedTags.includes(type)
+        );
+        const isPdfAnnotation = (properties["ls-type"] || properties["lsType"]) === "annotation";
+        if (usesSpecialDisplay || isPdfAnnotation) return content;
+
+        const prefix = "#".repeat(Number(level));
+        return content.replace(/^.*\S.*$/m, (line) => {
+            const title = line.trimStart().replace(/^#{1,6}(?:[ \t]+|$)/, "");
+            return `${prefix} ${title}`;
+        });
+    }
+
     /**
      * Applies backward compatibility transformations for DB mode.
-     * Handles asset blocks and node embed blocks.
      */
     private static async applyBackwardCompatibility(
         content: string,
-        properties: Record<string, any>
+        properties: Record<string, any>,
+        format: "markdown" | "org"
     ): Promise<string> {
         let resultContent = content;
 
-        // Asset backward compatibility
         const tagsStr = _.get(properties, "tags", "[]");
         let tags: string[] = [];
         try {
             tags = JSON.parse(tagsStr);
         } catch (_e) {}
+        const normalizedTags = Array.isArray(tags)
+            ? tags.map((tag) => tag.trim().toLowerCase())
+            : [];
 
+        // Restore the heading before prepending asset or embed markup.
+        if (format === "markdown") {
+            resultContent = LogseqContentPreprocessor.restoreDbHeading(
+                resultContent,
+                properties,
+                normalizedTags
+            );
+        }
+
+        // Asset backward compatibility
         const type = _.get(properties, "type", "");
         const uuid = _.get(properties, "uuid", "");
-        const hasAssetTag =
-            _.isArray(tags) && tags.map((t) => t.trim().toLowerCase()).includes("asset");
 
-        if (hasAssetTag && !_.isEmpty(type) && !_.isEmpty(uuid)) {
+        if (normalizedTags.includes("asset") && !_.isEmpty(type) && !_.isEmpty(uuid)) {
             let assetMarkdown = `![](../assets/${uuid}.${type})`;
 
             // Add resize metadata if present
@@ -415,24 +452,18 @@ export class LogseqContentPreprocessor {
         }
 
         // Code blocks backward compatibility
-        const hasCodeTag =
-            _.isArray(tags) && tags.map((t) => t.trim().toLowerCase()).includes("code");
         const language = _.get(properties, "lang");
-        if (hasCodeTag) {
+        if (normalizedTags.includes("code")) {
             resultContent = "```" + (language ? language : "") + "\n" + resultContent + "\n```";
         }
 
         // Math block backward compatibility
-        const hasMathTag =
-            _.isArray(tags) && tags.map((t) => t.trim().toLowerCase()).includes("math");
-        if (hasMathTag) {
+        if (normalizedTags.includes("math")) {
             resultContent = "$$" + resultContent + "$$";
         }
 
         // Quote block backward compatibility
-        const hasQuoteTag =
-            _.isArray(tags) && tags.map((t) => t.trim().toLowerCase()).includes("quote");
-        if (hasQuoteTag) {
+        if (normalizedTags.includes("quote")) {
             resultContent = resultContent.replace(/^/gm, "> ");
         }
 
