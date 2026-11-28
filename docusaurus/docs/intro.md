@@ -16,7 +16,7 @@ alt="Image occlusion editor demo"
 
 - **[Card Types](./card-types/multiline.md)** - Learn different card formats
 - **[Usage](./usage/extra-details-hints.md)** - Basic usage guide
-- **[Advanced](./advanced/custom-css.md)** - Advanced Customization options
+- **[Advanced](./advanced/custom-css-and-scripts.md)** - Advanced Customization options
 
 ## Plugin dialogs
 

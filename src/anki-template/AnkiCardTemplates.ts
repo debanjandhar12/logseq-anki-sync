@@ -1,4 +1,5 @@
 import {LogseqProxy} from "../logseq/LogseqProxy";
+import type {PluginSettings} from "../settings";
 import logseq_anki_sync_js from "./_logseq_anki_sync.js?string";
 import logseq_anki_sync_css from "./_logseq_anki_sync.scss?inline";
 import logseq_anki_sync_back_css from "./_logseq_anki_sync_back.css?inline";
@@ -7,9 +8,7 @@ import logseq_anki_sync_front_css from "./_logseq_anki_sync_front.css?inline";
 import logseq_anki_sync_front_js from "./_logseq_anki_sync_front.js?string";
 import template from "./template.html?raw";
 
-function getTemplate() {
-    const templateModifiedBasedOnUserSetting = template;
-    const {ankiFieldOptions} = LogseqProxy.Settings.getPluginSettings();
+function getTemplateWithFieldOptions(ankiFieldOptions: PluginSettings["ankiFieldOptions"]) {
     if (!Array.isArray(ankiFieldOptions)) return template;
 
     let modifiedField = "{{cloze:Text}}";
@@ -31,32 +30,38 @@ function getTemplate() {
     if (ankiFieldOptions.includes("rtl")) {
         modifiedField = "<div dir='rtl'>" + modifiedField + "</div>";
     }
-    return templateModifiedBasedOnUserSetting.replace("{{cloze:Text}}", modifiedField);
+    return template.replace("{{cloze:Text}}", modifiedField);
 }
 
 export function getTemplateFront() {
-    return `${getTemplate()}
-        {{#User Controlled Field (Front)}}<div class="user-controlled-field-front">{{User Controlled Field (Front)}}</div>{{/User Controlled Field (Front)}}
-        {{#User Controlled Field (Both)}}<div class="user-controlled-field-both">{{User Controlled Field (Both)}}</div>{{/User Controlled Field (Both)}}
-        <span style="display: none" class="anki-card-front-side"></span>
-        <link rel="stylesheet" href="_logseq_anki_sync_front.css">
-        ${getRuntimeScripts("front")}`;
+    return getTemplateForSide("front");
 }
 
 export function getTemplateBack() {
-    return `${getTemplate()}
-        {{#User Controlled Field (Back)}}<div class="user-controlled-field-back">{{User Controlled Field (Back)}}</div>{{/User Controlled Field (Back)}}
-        {{#User Controlled Field (Both)}}<div class="user-controlled-field-both">{{User Controlled Field (Both)}}</div>{{/User Controlled Field (Both)}}
-        <span style="display: none" class="anki-card-back-side"></span>
-        <link rel="stylesheet" href="_logseq_anki_sync_back.css">
-        ${getRuntimeScripts("back")}`;
+    return getTemplateForSide("back");
 }
 
-function getRuntimeScripts(side: "front" | "back") {
+function getTemplateForSide(side: "front" | "back") {
+    const {ankiFieldOptions, ankiTemplateCustomScripts} = LogseqProxy.Settings.getPluginSettings();
+    const sideField =
+        side === "front" ? "User Controlled Field (Front)" : "User Controlled Field (Back)";
+    return `${getTemplateWithFieldOptions(ankiFieldOptions)}
+        {{#${sideField}}}<div class="user-controlled-field-${side}">{{${sideField}}}</div>{{/${sideField}}}
+        {{#User Controlled Field (Both)}}<div class="user-controlled-field-both">{{User Controlled Field (Both)}}</div>{{/User Controlled Field (Both)}}
+        <span style="display: none" class="anki-card-${side}-side"></span>
+        <link rel="stylesheet" href="_logseq_anki_sync_${side}.css">
+        ${getRuntimeScripts(side, ankiTemplateCustomScripts)}`;
+}
+
+function getRuntimeScripts(side: "front" | "back", customScripts?: string) {
+    const scriptMarkup =
+        typeof customScripts === "string" && customScripts.trim()
+            ? `\n        ${customScripts}`
+            : "";
     // Keep all three load triggers for compatibility with Anki clients, but only
-    // dispatch after the card, user fields, side marker, and runtimes exist.
+    // dispatch after the card markup, runtimes, and custom scripts.
     return `<script src="_logseq_anki_sync.js"></script>
-        <script src="_logseq_anki_sync_${side}.js" type="text/javascript"></script>
+        <script src="_logseq_anki_sync_${side}.js" type="text/javascript"></script>${scriptMarkup}
         <script async="false" defer="false">window.dispatchEvent(new Event("load"));</script>
         <script>window.dispatchEvent(new Event("load"));</script>
         <script defer="defer">window.dispatchEvent(new Event("load"));</script>`;

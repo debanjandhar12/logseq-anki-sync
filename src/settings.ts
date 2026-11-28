@@ -20,6 +20,7 @@ export interface PluginSettings {
     hideClozeMarcosUntilHoverInLogseq?: boolean;
     addonsList?: string[];
     ankiFieldOptions?: ("furigana" | "kana" | "kanji" | "tts" | "tags" | "rtl")[];
+    ankiTemplateCustomScripts?: string;
     syncOverwriteList?: string[];
     inheritPropertiesFromTags?: boolean;
     minimumLogLevel?: TLogLevelName;
@@ -165,6 +166,16 @@ export const addSettingsToLogseq = async () => {
                 "Takes effect only after next sync.",
             enumChoices: ["furigana", "kana", "kanji", "tts", "tags", "rtl"],
             enumPicker: "checkbox"
+        },
+        {
+            key: "ankiTemplateCustomScripts",
+            type: "string",
+            inputAs: "textarea",
+            default: '<script>console.log("Logseq Anki Sync: custom template script");</script>',
+            title: "Additional custom scripts for template? (Recommended: None)",
+            description:
+                "Paste trusted scripts, including their script tags, to run on both sides of your Anki cards. " +
+                "Clear this field to remove them. Changes take effect on the next sync."
         },
         {
             key: "minimumLogLevel",

@@ -93,6 +93,7 @@ export default class NoteHashCalculator {
                 "skipOnDependencyHashMatch",
                 "lastWelcomeVersion",
                 "ankiFieldOptions",
+                "ankiTemplateCustomScripts",
                 "minimumLogLevel",
                 "enableExperimentalWebSync",
                 "debug"
