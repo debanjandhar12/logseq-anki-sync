@@ -1,4 +1,4 @@
-import type {BlockEntity} from "@logseq/libs/dist/LSPlugin";
+import type {PageEntity} from "@logseq/libs/dist/LSPlugin";
 import _ from "lodash";
 import type {Note} from "../../anki-notes/Note";
 import {ANKI_CLOZE_REGEXP, MD_PROPERTIES_REGEXP} from "../../constants";
@@ -36,30 +36,31 @@ export class BreadcrumbAndParentBlockParser {
     ): Promise<string> {
         const page = await LogseqProxy.Editor.getPage(note.pageId);
 
-        // Get the display name for the page link
+        const pageName = getNameFromPage(page);
         let displayName: string;
-        let fullPageName: string;
+        let linkTarget: string;
 
-        if (options.includes("Page namespace")) {
-            // Get full page name with namespace (handles both DB and File versions)
-            fullPageName = await BreadcrumbAndParentBlockParser.getFullPageNameWithNamespace(page);
-            displayName = fullPageName;
-        } else {
-            // For file version of logseq, we need to extract just the page name without namespace
-            const rawName = getNameFromPage(page);
-            if (rawName?.includes("/")) {
-                // In file version, page name contains namespace (e.g., "Parent/Child")
-                // Extract just the last segment
-                displayName = rawName.split("/").pop() || rawName;
+        if (await BreadcrumbAndParentBlockParser.shouldHidePageBreadcrumb(page)) {
+            displayName = "Hidden Page";
+            const isDbGraph = await LogseqProxy.App.checkCurrentIsDbGraph();
+            if (!isDbGraph && pageName) {
+                linkTarget = `page=${encodeURIComponent(pageName)}`;
             } else {
-                displayName = rawName;
+                const targetUuid = (isDbGraph && page.uuid) || note.uuid;
+                linkTarget = `block-id=${encodeURIComponent(targetUuid)}`;
             }
-            fullPageName = displayName;
+        } else {
+            if (options.includes("Page namespace")) {
+                displayName =
+                    await BreadcrumbAndParentBlockParser.getFullPageNameWithNamespace(page);
+            } else {
+                // File graphs store the namespace as part of the page name.
+                displayName = pageName?.split("/").pop() || pageName;
+            }
+            linkTarget = `page=${encodeURIComponent(displayName)}`;
         }
 
-        let breadcrumb = `<a href="logseq://graph/${encodeURIComponent(graphName)}?page=${encodeURIComponent(
-            fullPageName
-        )}" title="${displayName}">📄${displayName}</a>`;
+        let breadcrumb = `<a href="logseq://graph/${encodeURIComponent(graphName)}?${linkTarget}" title="${displayName}">📄${displayName}</a>`;
 
         // Add parent blocks if enabled
         if (options.includes("Parent blocks")) {
@@ -86,6 +87,25 @@ export class BreadcrumbAndParentBlockParser {
         }
 
         return breadcrumb;
+    }
+
+    private static async shouldHidePageBreadcrumb(page: PageEntity | null): Promise<boolean> {
+        const hideTag = "hide-when-card-parent";
+        const tags = page?.properties?.tags;
+        if (Array.isArray(tags) && tags.includes(hideTag)) return true;
+
+        // Native DB tags can also arrive as references on the page itself.
+        if (!Array.isArray(page?.tags)) return false;
+        for (const tag of page.tags) {
+            const name = typeof tag === "string" ? tag : getNameFromPage(tag);
+            if (name === hideTag) return true;
+            if (name) continue;
+
+            const id = typeof tag === "number" ? tag : tag?.id;
+            if (typeof id !== "number") continue;
+            if (getNameFromPage(await LogseqProxy.Editor.getPage(id)) === hideTag) return true;
+        }
+        return false;
     }
 
     /**
@@ -119,9 +139,10 @@ export class BreadcrumbAndParentBlockParser {
     ): Promise<Array<{content: string; uuid: string}>> {
         const parentBlocks = [];
         let parentID = (await LogseqProxy.Editor.getBlock(note.uuid)).parent.id;
-        let parentBlock: BlockEntity;
 
-        while ((parentBlock = await LogseqProxy.Editor.getBlock(parentID)) != null) {
+        while (true) {
+            const parentBlock = await LogseqProxy.Editor.getBlock(parentID);
+            if (!parentBlock) break;
             const parentTags = _.get(parentBlock, "properties.tags", []) as string[];
             const hiddenParent =
                 parentTags.includes("hide-when-card-parent") ||
