@@ -24,6 +24,22 @@ test.each([
     }
 });
 
+test("skips undefined theme values but clears values set to an empty string", async () => {
+    const resolveThemeCssPropsVals = vi.fn().mockResolvedValue({
+        "--ls-primary-background-color": undefined,
+        "--ls-popover-text-color": ""
+    });
+    vi.stubGlobal("logseq", {UI: {resolveThemeCssPropsVals}});
+    const body = document.createElement("div");
+    body.style.setProperty("--ls-primary-background-color", "#123456");
+    body.style.setProperty("--ls-popover-text-color", "#eee");
+
+    await ThemeManager.applyThemeToBody(body);
+
+    expect(body.style.getPropertyValue("--ls-primary-background-color")).toBe("#123456");
+    expect(body.style.getPropertyValue("--ls-popover-text-color")).toBe("");
+});
+
 test.each([
     null,
     new Error("Unavailable host API")

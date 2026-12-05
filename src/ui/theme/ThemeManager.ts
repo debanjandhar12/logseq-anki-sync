@@ -11,15 +11,14 @@ export class ThemeManager {
      * Fetch theme variables from Logseq
      * @returns Promise resolving to theme variable values or null if unavailable
      */
-    private static async fetchThemeVariables(): Promise<Record<string, string> | null> {
+    private static async fetchThemeVariables() {
         try {
-            // @ts-ignore - logseq.UI.resolveThemeCssPropsVals is not in types
-            const vals = await logseq.UI.resolveThemeCssPropsVals(LOGSEQ_THEME_VARIABLES);
+            const vals = await logseq.UI.resolveThemeCssPropsVals([...LOGSEQ_THEME_VARIABLES]);
             if (!vals) {
                 logger.warn("Theme variables not available, using defaults");
                 return null;
             }
-            return vals as Record<string, string>;
+            return vals;
         } catch (error) {
             logger.warn("Failed to fetch theme variables; retaining existing styles", error);
             return null;
@@ -38,7 +37,7 @@ export class ThemeManager {
 
         const style = body.style;
         Object.entries(vals).forEach(([k, v]) => {
-            style.setProperty(k, v);
+            if (v !== undefined) style.setProperty(k, v);
         });
     }
 }
